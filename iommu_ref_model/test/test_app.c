@@ -2111,6 +2111,61 @@ main(void) {
     iotinval(&iommu, VMA, 0, 0, 0, 1, 10, 0);
     iommu_translate_iova(&iommu, &req, &rsp);
     fail_if( ( rsp.status != SUCCESS ) );
+    // Fractured page (#780): a 2 MiB VS-stage page backed by a 4 KiB G-stage page is
+    // cached as a 4 KiB IOTLB entry. IOTINVAL.VMA for another address in the same
+    // VS-stage page must still invalidate it.
+    {
+        device_context_t fDC;
+        pte_t fpte;
+        gpte_t fgpte;
+        hb_to_iommu_req_t freq;
+        iommu_to_hb_rsp_t frsp;
+        uint64_t fDC_addr, fgpa, fspa, fpte_addr;
+
+        fDC_addr = add_device(&iommu, 0x0abcde, 0x77, 0, 0, 0, 0, 0,
+                              1, 1, 0, 0, 0,
+                              IOHGATP_Sv39x4, IOSATP_Sv39, PDTP_Bare,
+                              MSIPTP_Off, 0, 0, 0);
+        read_memory_test(fDC_addr, 64, (char *)&fDC);
+        fgpa = get_free_gppn(512, fDC.iohgatp) * PAGESIZE;
+        fgpte.raw = 0;
+        fgpte.V = 1;
+        fgpte.R = 1;
+        fgpte.W = 1;
+        fgpte.U = 1;
+        fgpte.A = 1;
+        fgpte.D = 1;
+        fgpte.PBMT = PMA;
+        fgpte.PPN = get_free_ppn(1);
+        fspa = fgpte.PPN * PAGESIZE;
+        add_g_stage_pte(&iommu, fDC.iohgatp, fgpa, fgpte, 0);
+        fpte.raw = 0;
+        fpte.V = 1;
+        fpte.R = 1;
+        fpte.W = 1;
+        fpte.U = 1;
+        fpte.A = 1;
+        fpte.D = 1;
+        fpte.PBMT = PMA;
+        fpte.PPN = fgpa / PAGESIZE;
+        fpte_addr = add_vs_stage_pte(&iommu, fDC.fsc.iosatp, 0x123000000, fpte, 1, fDC.iohgatp, fDC.tc.SXL);
+        // Fill the IOTLB
+        send_translation_request(&iommu, 0x0abcde, 0, 0, 0, 0, 0, 0,
+                                 ADDR_TYPE_UNTRANSLATED, 0x123000000, 1, READ, &freq, &frsp);
+        fail_if( ( frsp.status != SUCCESS ) );
+        fail_if( ( frsp.trsp.S != 0 || (frsp.trsp.PPN * PAGESIZE) != fspa ) );
+        // Make the VS-stage PTE invalid; the next request still hits in the IOTLB
+        fpte.V = 0;
+        write_memory_test((char *)&fpte, fpte_addr, 8);
+        send_translation_request(&iommu, 0x0abcde, 0, 0, 0, 0, 0, 0,
+                                 ADDR_TYPE_UNTRANSLATED, 0x123000000, 1, READ, &freq, &frsp);
+        fail_if( ( frsp.status != SUCCESS ) );
+        // IOTINVAL.VMA for another 4 KiB page of the same 2 MiB VS-stage page
+        iotinval(&iommu, VMA, 1, 1, 1, 0x77, 0, 0x123001000);
+        send_translation_request(&iommu, 0x0abcde, 0, 0, 0, 0, 0, 0,
+                                 ADDR_TYPE_UNTRANSLATED, 0x123000000, 1, READ, &freq, &frsp);
+        fail_if( ( check_rsp_and_faults(&iommu, &freq, &frsp, UNSUPPORTED_REQUEST, 13, 0) < 0 ) );
+    }
     END_TEST();
 
     START_TEST("HPM filtering");

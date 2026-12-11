@@ -347,6 +347,11 @@ skip_gpa_trans:
     // The IO bridge resolves the final memory type
     vs_pte.PBMT = ( vs_pte.PBMT != PMA ) ? vs_pte.PBMT : g_pte.PBMT;
 
+    // If the G-stage page size is smaller than the VS stage page size then a
+    // fractured page is cached in the ATC. Check this before page_sz is
+    // reduced to the smaller of the two sizes below.
+    is_frac = ( gst_page_sz < page_sz ) ? 1 : 0;
+
     // Updated resp PA if needed based on the resolved S/VS and G-stage page size
     // The page size is smaller of VS or G stage page table size
     page_sz = ( gst_page_sz < page_sz ) ? gst_page_sz : page_sz;
@@ -366,9 +371,6 @@ skip_gpa_trans:
     napot_ppn = (((pa & ~(page_sz - 1)) | ((page_sz/2) - 1))/PAGESIZE);
     napot_iova = (((req->tr.iova & ~(page_sz - 1)) | ((page_sz/2) - 1))/PAGESIZE);
     napot_gpa = (((gpa & ~(page_sz - 1)) | ((page_sz/2) - 1))/PAGESIZE);
-    // If the G-stage page size is smaller than the VS stage page size then a
-    // fractured page is cached in the ATC.
-    is_frac = ( gst_page_sz < page_sz ) ? 1 : 0;
     if ( req->tr.at == ADDR_TYPE_UNTRANSLATED &&
          (is_msi == 0 || (is_msi == 1 && is_mrif == 0)) ) {
         // For Untranslated Requests cache the translations for future re-use
