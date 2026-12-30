@@ -536,7 +536,7 @@ write_register(
         case IOCNTINH_OFFSET:
             // This register is read-only 0 if capabilities.HPM is 0
             if ( iommu->reg_file.capabilities.hpm == 1 )
-                iommu->reg_file.iocountinh.raw = data4 & ((1UL << iommu->num_hpm) - 1);
+                iommu->reg_file.iocountinh.raw = data4 & ((1UL << (iommu->num_hpm + 1)) - 1);
             break;
         case IOHPMCYCLES_OFFSET:
             // This register is read-only 0 if capabilities.HPM is 0

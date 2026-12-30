@@ -20,7 +20,7 @@ count_events(
         // register where that contains bits to inhibit the corresponding
         // counters from counting. Bit X when set inhibits counting in
         // iohpmctrX and bit 0 inhibits counting in iohpmcycles.
-        if ( iommu->reg_file.iocountinh.raw & (1UL << i) ) continue;
+        if ( iommu->reg_file.iocountinh.raw & (1UL << (i + 1)) ) continue;
 
         // Counter is not inhibited check if it matches
         // These performance-monitoring event registers are 64-bit RW
