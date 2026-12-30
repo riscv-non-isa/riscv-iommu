@@ -26,7 +26,7 @@ main(void) {
     uint32_t offset;
     fctl_t fctl = {0};
     uint8_t at, pid_valid, exec_req, priv_req, no_write, PR, PW, AV;
-    uint32_t i, j, test_num = 0;
+    uint32_t i, j, test_num = 0, iocountinh_mask;
     uint64_t DC_addr, exp_iotval2, iofence_PPN, iofence_data, spa, gpa;
     uint64_t gva, gpte_addr, pte_addr, PC_addr, temp;
     uint64_t sv57_bare_sz, sv48_bare_sz, sv39_bare_sz, sv32_bare_sz;
@@ -2324,6 +2324,59 @@ main(void) {
         write_register(&iommu, IOHPMCTR1_OFFSET + (i * 8), 8, 0);
     }
 
+    END_TEST();
+
+    START_TEST("HPM iocountinh inhibit bits");
+
+    for ( i = 0; i < 32; i++ ) {
+        write_register(&iommu, IOHPMEVT1_OFFSET + (i * 8), 8, 0);
+        write_register(&iommu, IOHPMCTR1_OFFSET + (i * 8), 8, 0);
+    }
+    write_register(&iommu, IOCNTINH_OFFSET, 4, 0);
+
+    event.eventID = UNTRANSLATED_REQUEST;
+    event.dmask = 0;
+    event.pid_pscid = 0;
+    event.did_gscid = 0;
+    event.pv_pscv = 0;
+    event.dv_gscv = 0;
+    event.idt = 0;
+    event.of = 0;
+
+    write_register(&iommu, IOHPMEVT1_OFFSET, 8, event.raw);
+    write_register(&iommu, IOHPMCTR1_OFFSET, 8, 0);
+    write_register(&iommu, IOHPMEVT2_OFFSET, 8, event.raw);
+    write_register(&iommu, IOHPMCTR2_OFFSET, 8, 0);
+    write_register(&iommu, IOHPMEVT4_OFFSET, 8, event.raw);
+    write_register(&iommu, IOHPMCTR4_OFFSET, 8, 0);
+    write_register(&iommu, IOHPMEVT8_OFFSET, 8, event.raw);
+    write_register(&iommu, IOHPMCTR8_OFFSET, 8, 0);
+
+    /* bit X inhibits iohpmctrX; bit 0 inhibits iohpmcycles */
+    iocountinh_mask = (1U << 1) | (1U << 4) | (1U << 8);
+    write_register(&iommu, IOCNTINH_OFFSET, 4, iocountinh_mask);
+    fail_if( ( (read_register(&iommu, IOCNTINH_OFFSET, 4) & iocountinh_mask) != iocountinh_mask ) );
+
+    send_translation_request(&iommu, 0x012349, 0, 10, 0,
+             0, 0, 0, ADDR_TYPE_UNTRANSLATED, 0xdeadbeef, 1, READ, &req, &rsp);
+    fail_if( ( read_register(&iommu, IOHPMCTR1_OFFSET, 8) != 0 ) );
+    fail_if( ( read_register(&iommu, IOHPMCTR2_OFFSET, 8) != 1 ) );
+    fail_if( ( read_register(&iommu, IOHPMCTR4_OFFSET, 8) != 0 ) );
+    fail_if( ( read_register(&iommu, IOHPMCTR8_OFFSET, 8) != 0 ) );
+
+    write_register(&iommu, IOCNTINH_OFFSET, 4, iocountinh_mask & ~(1U << 1) );
+    send_translation_request(&iommu, 0x012349, 0, 10, 0,
+             0, 0, 0, ADDR_TYPE_UNTRANSLATED, 0xdeadbeef, 1, READ, &req, &rsp);
+    fail_if( ( read_register(&iommu, IOHPMCTR1_OFFSET, 8) != 1 ) );
+    fail_if( ( read_register(&iommu, IOHPMCTR2_OFFSET, 8) != 2 ) );
+    fail_if( ( read_register(&iommu, IOHPMCTR4_OFFSET, 8) != 0 ) );
+    fail_if( ( read_register(&iommu, IOHPMCTR8_OFFSET, 8) != 0 ) );
+
+    for ( i = 0; i < 32; i++ ) {
+        write_register(&iommu, IOHPMEVT1_OFFSET + (i * 8), 8, 0);
+        write_register(&iommu, IOHPMCTR1_OFFSET + (i * 8), 8, 0);
+    }
+    write_register(&iommu, IOCNTINH_OFFSET, 4, 0);
     END_TEST();
 
     START_TEST("Process Directory Table walk");
