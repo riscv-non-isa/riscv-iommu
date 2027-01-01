@@ -4502,6 +4502,13 @@ main(void) {
     iommu.reg_file.capabilities.ats = 1;
     write_register(&iommu, ICVEC_OFFSET, 8, 0x0000000000005555);
     fail_if( ( read_register(&iommu, ICVEC_OFFSET, 8) != 0x0000000000005555) );
+    // A 32-bit write to the high half of icvec (WPRI custom field) must leave
+    // the low-half vector fields unchanged.
+    write_register(&iommu, ICVEC_OFFSET + 4, 4, 0x00000000);
+    fail_if( ( read_register(&iommu, ICVEC_OFFSET, 8) != 0x0000000000005555) );
+    // A 32-bit write to the low half must still update the vector fields.
+    write_register(&iommu, ICVEC_OFFSET, 4, 0x00001111);
+    fail_if( ( read_register(&iommu, ICVEC_OFFSET, 8) != 0x0000000000001111) );
     // test iommu_qosid
     iommu.reg_file.capabilities.qosid = 1;
     iommu.iommu_qosid_mask.raw = 0x00FF00FF;

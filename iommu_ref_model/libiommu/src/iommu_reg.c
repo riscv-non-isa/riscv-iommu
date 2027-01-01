@@ -117,7 +117,7 @@ write_register(
     ipsr_temp.raw = data4;
     iohpmcycles_temp.raw = data8;
     iohpmevt_temp.raw = data8;
-    icvec_temp.raw = data4;
+    icvec_temp.raw = data8;
     msi_addr_temp.raw = data8;
     msi_vec_ctrl_temp.raw = data4;
 
