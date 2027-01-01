@@ -172,7 +172,7 @@ msi_address_translation(
     }
 
     //    d. The address of the destination MRIF is `msipte.MRIF_Address[55:9] * 512`.
-    *dest_mrif_addr = msipte.mrif.MRIF_ADDR_55_9 << 9;
+    *dest_mrif_addr = (uint64_t)msipte.mrif.MRIF_ADDR_55_9 << 9;
 
     //    e. The destination address of the notice MSI is `msipte.NPPN << 12`.
     *pa    = (msipte.mrif.NPPN * PAGESIZE);

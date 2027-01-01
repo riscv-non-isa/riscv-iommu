@@ -3756,6 +3756,16 @@ main(void) {
     fail_if( ( rsp.trsp.mrif_nid != 0x412 ) );
     fail_if( ( rsp.trsp.dest_mrif_addr != (msipte.mrif.MRIF_ADDR_55_9 * 512)) );
 
+    // MRIF address with bits above bit 46 set: MRIF_ADDR_55_9 is a 47-bit
+    // bit-field, so shifting it must be done in 64 bits.
+    msipte.mrif.MRIF_ADDR_55_9 = 0xfd7f9b6a6000ULL / 512;
+    write_memory_test((char *)&msipte, ((DC.msiptp.PPN * PAGESIZE) + 0x23 * 16), 16);
+    send_translation_request(&iommu, 0x121679, 0, 0x0000, 0,
+             0, 0, 0, ADDR_TYPE_UNTRANSLATED, gpa, 4, WRITE, &req, &rsp);
+    fail_if( ( check_rsp_and_faults(&iommu, &req, &rsp, SUCCESS, 0, 0) < 0 ) );
+    fail_if( ( rsp.trsp.is_mrif != 1 ) );
+    fail_if( ( rsp.trsp.dest_mrif_addr != 0xfd7f9b6a6000ULL ) );
+
     req.device_id = 0x121679;
     req.pid_valid = 0;
     req.is_cxl_dev = 0;
